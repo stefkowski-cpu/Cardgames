@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1d23">
+  <title>Cardgames</title>
+  <style>
+    :root {
+      /* Dark Theme – CSS-Variablen mit Hex-Fallback */
+      --bg:        #1a1d23;
+      --bg-elev:   #242832;
+      --surface:   #2e3340;
+      --border:    #3a4050;
+      --text:      #e6e8ec;
+      --text-mute: #9aa0ac;
+      --accent:    #4caf7d;
+      --accent-2:  #d4a23a;
+      --danger:    #d9534f;
+      --card-bg:   #f4f1ea;
+      --card-red:  #c0392b;
+      --card-black:#1a1d23;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+    }
+
+    body {
+      background: #1a1d23;
+      background: var(--bg);
+      color: #e6e8ec;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-text-size-adjust: 100%;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+               env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    button,
+    a,
+    [role="button"] {
+      touch-action: manipulation;
+    }
+
+    button {
+      min-width: 44px;
+      min-height: 44px;
+      -webkit-text-fill-color: currentColor;
+    }
+  </style>
+</head>
+<body>
+  <!-- Inhalt wird ab Schritt 2 (CardEngine + SVG-Kartendarstellung) ergaenzt. -->
+</body>
+</html>
