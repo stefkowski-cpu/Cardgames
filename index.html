@@ -55,9 +55,401 @@
       min-height: 44px;
       -webkit-text-fill-color: currentColor;
     }
+
+    /* --- Layout (ab Schritt 2) --- */
+    main {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px 14px 48px;
+    }
+
+    header {
+      padding: 8px 0 16px;
+      border-bottom: 1px solid #3a4050;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: 0.5px;
+    }
+
+    .tagline {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: #9aa0ac;
+      color: var(--text-mute);
+    }
+
+    h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 26px 0 10px;
+      color: #e6e8ec;
+      color: var(--text);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: #9aa0ac;
+      color: var(--text-mute);
+      margin: 0 0 12px;
+    }
+
+    /* --- Buttons --- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #1a1d23;
+      background: #4caf7d;
+      background: var(--accent);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      -webkit-text-fill-color: #1a1d23;
+    }
+
+    .btn:active { filter: brightness(0.9); }
+
+    /* --- Karten --- */
+    .card-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .card {
+      width: clamp(58px, 19vw, 84px);
+      border-radius: 8px;
+      overflow: hidden;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+    }
+
+    .card svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .suit-block { margin-bottom: 6px; }
+
+    .suit-block-title {
+      font-size: 12px;
+      color: #9aa0ac;
+      color: var(--text-mute);
+      margin: 10px 0 6px;
+    }
+
+    /* --- Geben / Hände --- */
+    .hand {
+      background: #242832;
+      background: var(--bg-elev);
+      border: 1px solid #3a4050;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .hand-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .hand-name { font-size: 14px; font-weight: 600; }
+
+    .hand-meta {
+      font-size: 12px;
+      color: #9aa0ac;
+      color: var(--text-mute);
+    }
+
+    .skat .hand-name { color: #d4a23a; color: var(--accent-2); }
   </style>
 </head>
 <body>
-  <!-- Inhalt wird ab Schritt 2 (CardEngine + SVG-Kartendarstellung) ergaenzt. -->
+  <main>
+    <header>
+      <h1>Cardgames</h1>
+      <p class="tagline">Skat &amp; mehr — Single-File, SVG-Karten, Vanilla JS</p>
+    </header>
+
+    <section>
+      <h2>Schritt 2 — CardEngine &amp; SVG-Karten</h2>
+      <p class="hint">32-Karten-Skatblatt, komplett als Inline-SVG generiert. Keine Bilddateien.</p>
+      <div id="deck"></div>
+    </section>
+
+    <section>
+      <h2>Mischen &amp; Geben</h2>
+      <p class="hint">DSkV-Geben: 3 – Skat (2) – 4 – 3. Demo zeigt alle Hände offen.</p>
+      <button class="btn" id="dealBtn" type="button">Mischen &amp; geben</button>
+      <div id="deal" style="margin-top:14px"></div>
+    </section>
+  </main>
+
+  <script>
+  /* ============================================================
+     CardEngine — Schritt 2
+     Kartenmodell, 32er-Skatdeck, Mischen, Geben (DSkV), Punkte.
+     Bewusst spielunabhängig gehalten; Reizen/Stichlogik folgt
+     in späteren Schritten.
+     ============================================================ */
+  const CardEngine = (() => {
+    // Skat-Farbreihenfolge (auch Reizwert-Reihenfolge): Kreuz > Pik > Herz > Karo
+    const SUITS = [
+      { id: 'clubs',    name: 'Kreuz', symbol: '♣', color: 'black', order: 0 },
+      { id: 'spades',   name: 'Pik',   symbol: '♠', color: 'black', order: 1 },
+      { id: 'hearts',   name: 'Herz',  symbol: '♥', color: 'red',   order: 2 },
+      { id: 'diamonds', name: 'Karo',  symbol: '♦', color: 'red',   order: 3 },
+    ];
+
+    // Ränge: label = deutsche Anzeige, value = Skat-Kartenwert (Augen),
+    // order = Anzeige-Sortierung, court = Bildkarte.
+    const RANKS = [
+      { id: '7',  label: '7',  value: 0,  order: 0, aria: 'Sieben' },
+      { id: '8',  label: '8',  value: 0,  order: 1, aria: 'Acht' },
+      { id: '9',  label: '9',  value: 0,  order: 2, aria: 'Neun' },
+      { id: '10', label: '10', value: 10, order: 3, aria: 'Zehn' },
+      { id: 'J',  label: 'B',  value: 2,  order: 4, aria: 'Bube',  court: true },
+      { id: 'Q',  label: 'D',  value: 3,  order: 5, aria: 'Dame',  court: true },
+      { id: 'K',  label: 'K',  value: 4,  order: 6, aria: 'König', court: true },
+      { id: 'A',  label: 'A',  value: 11, order: 7, aria: 'Ass' },
+    ];
+
+    // Frisches, sortiertes 32er-Deck (32 × 0 Doubletten).
+    function makeDeck() {
+      const deck = [];
+      for (const suit of SUITS) {
+        for (const rank of RANKS) {
+          deck.push({
+            id: suit.id + '-' + rank.id,
+            suit: suit,
+            rank: rank,
+            value: rank.value,
+          });
+        }
+      }
+      return deck;
+    }
+
+    // Fisher-Yates auf einer Kopie — Original bleibt unberührt.
+    function shuffle(deck) {
+      const d = deck.slice();
+      for (let i = d.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = d[i]; d[i] = d[j]; d[j] = tmp;
+      }
+      return d;
+    }
+
+    // DSkV-Geben: 3 Karten je Spieler, 2 in den Skat, 4 je Spieler, 3 je Spieler.
+    // Ergebnis: 3 Hände à 10 Karten + 2er-Skat.
+    function deal(deck) {
+      const d = deck.slice();
+      const hands = [[], [], []];
+      const skat = [];
+      let i = 0;
+      const round = (n) => {
+        for (let p = 0; p < 3; p++) {
+          for (let k = 0; k < n; k++) hands[p].push(d[i++]);
+        }
+      };
+      round(3);
+      skat.push(d[i++], d[i++]);
+      round(4);
+      round(3);
+      return { hands, skat };
+    }
+
+    // Anzeige-Sortierung: nach Farbe, dann nach Rang.
+    function sortHand(cards) {
+      return cards.slice().sort((a, b) =>
+        (a.suit.order - b.suit.order) || (a.rank.order - b.rank.order)
+      );
+    }
+
+    // Summe der Augen (Kartenwerte) — ein volles Spiel hat 120.
+    function points(cards) {
+      return cards.reduce((sum, c) => sum + c.value, 0);
+    }
+
+    return {
+      SUITS, RANKS,
+      makeDeck, shuffle, deal, sortHand, points,
+    };
+  })();
+  window.CardEngine = CardEngine;
+
+  /* ============================================================
+     SVG-Kartendarstellung — Schritt 2
+     Karten werden als Inline-SVG erzeugt (keine Bilddateien).
+     ============================================================ */
+  const CardSVG = (() => {
+    const INK_RED = '#c0392b';
+    const INK_BLACK = '#1a1d23';
+    let backSeq = 0; // eindeutige Pattern-IDs für mehrere Rückseiten
+
+    // Eckindex (Rang + Farbsymbol), oben-links; per rotate(180) auch unten-rechts.
+    function cornerGroup(label, symbol, ink) {
+      return (
+        '<text x="22" y="48" font-size="40">' + label + '</text>' +
+        '<text x="23" y="86" font-size="34">' + symbol + '</text>'
+      );
+    }
+
+    // Vorderseite einer Karte als SVG-String.
+    function face(card) {
+      const ink = card.suit.color === 'red' ? INK_RED : INK_BLACK;
+      const sym = card.suit.symbol;
+      const lbl = card.rank.label;
+      let center;
+      if (card.rank.court) {
+        // Bildkarte: großer Buchstabe + Farbsymbol darunter.
+        center =
+          '<text x="125" y="190" text-anchor="middle" font-size="118" ' +
+            'font-weight="700" font-family="Georgia, \'Times New Roman\', serif">' +
+            lbl + '</text>' +
+          '<text x="125" y="252" text-anchor="middle" font-size="52">' + sym + '</text>';
+      } else {
+        // Zahlkarte / Ass: ein großes Farbsymbol in der Mitte.
+        center =
+          '<text x="125" y="222" text-anchor="middle" font-size="150">' + sym + '</text>';
+      }
+      return (
+        '<svg viewBox="0 0 250 350" xmlns="http://www.w3.org/2000/svg" ' +
+          'role="img" aria-label="' + card.rank.aria + ' ' + card.suit.name + '">' +
+          '<rect x="3" y="3" width="244" height="344" rx="20" ry="20" ' +
+            'fill="#f4f1ea" stroke="#cdc6b5" stroke-width="2"/>' +
+          '<g fill="' + ink + '" font-family="Helvetica, Arial, sans-serif" ' +
+            'font-weight="700" text-anchor="start">' +
+            cornerGroup(lbl, sym, ink) +
+            '<g transform="rotate(180 125 175)">' + cornerGroup(lbl, sym, ink) + '</g>' +
+          '</g>' +
+          '<g fill="' + ink + '" font-family="Helvetica, Arial, sans-serif">' +
+            center +
+          '</g>' +
+        '</svg>'
+      );
+    }
+
+    // Rückseite einer Karte als SVG-String (eindeutige Pattern-ID je Aufruf).
+    function back() {
+      const pid = 'cb' + (backSeq++);
+      return (
+        '<svg viewBox="0 0 250 350" xmlns="http://www.w3.org/2000/svg" ' +
+          'role="img" aria-label="Kartenrückseite">' +
+          '<defs>' +
+            '<pattern id="' + pid + '" width="30" height="30" ' +
+              'patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+              '<rect width="30" height="30" fill="none"/>' +
+              '<circle cx="15" cy="15" r="3.4" fill="#4caf7d" opacity="0.55"/>' +
+            '</pattern>' +
+          '</defs>' +
+          '<rect x="3" y="3" width="244" height="344" rx="20" ry="20" ' +
+            'fill="#2e3340" stroke="#4caf7d" stroke-width="3"/>' +
+          '<rect x="18" y="18" width="214" height="314" rx="12" ry="12" ' +
+            'fill="url(#' + pid + ')"/>' +
+          '<rect x="18" y="18" width="214" height="314" rx="12" ry="12" ' +
+            'fill="none" stroke="#4caf7d" stroke-width="2" opacity="0.6"/>' +
+        '</svg>'
+      );
+    }
+
+    // DOM-Element für eine Karte (Vorderseite, oder Rückseite wenn faceUp=false).
+    function el(card, faceUp) {
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = (faceUp === false) ? back() : face(card);
+      if (card) div.dataset.card = card.id;
+      return div;
+    }
+
+    return { face, back, el };
+  })();
+  window.CardSVG = CardSVG;
+
+  /* ============================================================
+     Demo-UI — Schritt 2
+     Zeigt das volle Deck und ein Beispiel-Geben.
+     ============================================================ */
+  (() => {
+    const PLAYER_NAMES = ['Vorhand', 'Mittelhand', 'Hinterhand'];
+
+    // Volles Deck, nach Farben gruppiert.
+    function renderDeck() {
+      const root = document.getElementById('deck');
+      root.innerHTML = '';
+      const deck = CardEngine.makeDeck();
+      for (const suit of CardEngine.SUITS) {
+        const block = document.createElement('div');
+        block.className = 'suit-block';
+        const title = document.createElement('div');
+        title.className = 'suit-block-title';
+        title.textContent = suit.name + ' ' + suit.symbol;
+        block.appendChild(title);
+        const grid = document.createElement('div');
+        grid.className = 'card-grid';
+        for (const card of deck.filter((c) => c.suit.id === suit.id)) {
+          grid.appendChild(CardSVG.el(card, true));
+        }
+        block.appendChild(grid);
+        root.appendChild(block);
+      }
+    }
+
+    // Ein Beispiel-Geben: 3 Hände + Skat, alle offen.
+    function renderDeal() {
+      const root = document.getElementById('deal');
+      root.innerHTML = '';
+      const { hands, skat } = CardEngine.deal(CardEngine.shuffle(CardEngine.makeDeck()));
+
+      hands.forEach((hand, idx) => {
+        const sorted = CardEngine.sortHand(hand);
+        const box = document.createElement('div');
+        box.className = 'hand';
+        box.innerHTML =
+          '<div class="hand-head">' +
+            '<span class="hand-name">' + PLAYER_NAMES[idx] + '</span>' +
+            '<span class="hand-meta">' + sorted.length + ' Karten · ' +
+              CardEngine.points(sorted) + ' Augen</span>' +
+          '</div>';
+        const grid = document.createElement('div');
+        grid.className = 'card-grid';
+        sorted.forEach((c) => grid.appendChild(CardSVG.el(c, true)));
+        box.appendChild(grid);
+        root.appendChild(box);
+      });
+
+      const skatBox = document.createElement('div');
+      skatBox.className = 'hand skat';
+      skatBox.innerHTML =
+        '<div class="hand-head">' +
+          '<span class="hand-name">Skat</span>' +
+          '<span class="hand-meta">' + skat.length + ' Karten · ' +
+            CardEngine.points(skat) + ' Augen</span>' +
+        '</div>';
+      const skatGrid = document.createElement('div');
+      skatGrid.className = 'card-grid';
+      skat.forEach((c) => skatGrid.appendChild(CardSVG.el(c, true)));
+      skatBox.appendChild(skatGrid);
+      root.appendChild(skatBox);
+    }
+
+    document.getElementById('dealBtn').addEventListener('click', renderDeal);
+
+    renderDeck();
+    renderDeal();
+  })();
+  </script>
 </body>
 </html>
